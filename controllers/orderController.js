@@ -4,6 +4,70 @@ const { generateOrderId, formatTimestamp } = require('../utils/helpers');
 const { sendOrderNotification } = require('../utils/orderMailer');
 const { Op } = require('sequelize');
 const { validationResult } = require('express-validator');
+const { DELIVERY, BRANCHES, nearestBranch } = require('../utils/delivery');
+
+const round2 = (n) => Math.round(Number(n) * 100) / 100;
+
+// Checks the delivery choice and items, and works out the delivery charge.
+// Returns { error } or { delivery: {...} }.
+async function resolveDelivery(body, items) {
+  const type = body.deliveryType || 'rider';
+  const lat = body.customerLat != null ? Number(body.customerLat) : null;
+  const lng = body.customerLng != null ? Number(body.customerLng) : null;
+  const hasCoords = Number.isFinite(lat) && Number.isFinite(lng);
+
+  // Items: must have a price, and must be deliverable unless picked up
+  const notPriced = [];
+  const pickupOnly = [];
+  for (const item of items) {
+    const unit = Number(item.finalPrice ?? item.price);
+    if (!(unit > 0)) notPriced.push(item.name);
+    const productId = item.originalProductId || item.id;
+    if (productId && type !== 'pickup') {
+      const product = await Product.findByPk(productId, { attributes: ['id', 'isDeliverable'] });
+      if (product && product.isDeliverable === false) pickupOnly.push(item.name);
+    }
+  }
+  if (notPriced.length) {
+    return { error: `These items have no online price and can't be ordered: ${notPriced.join(', ')}` };
+  }
+  if (pickupOnly.length) {
+    return { error: `These items are available for branch pickup only: ${pickupOnly.join(', ')}` };
+  }
+
+  let branchName = body.deliveryBranch || null;
+  let distance = null;
+  if (hasCoords) {
+    const near = nearestBranch(lat, lng);
+    if (near) {
+      distance = round2(near.distanceKm);
+      if (type === 'rider') branchName = near.name;
+    }
+  }
+
+  if (type === 'rider') {
+    if (distance != null && distance > DELIVERY.localRadiusKm + DELIVERY.radiusToleranceKm) {
+      return {
+        error: `Your location is ${distance} km from our nearest branch. Rider delivery is only within ${DELIVERY.localRadiusKm} km; please choose ${DELIVERY.courier} delivery.`,
+      };
+    }
+  }
+  if (type === 'pickup') {
+    const known = BRANCHES.some((b) => b.name === branchName);
+    if (!known) return { error: 'Please choose a pickup branch.' };
+  }
+
+  return {
+    delivery: {
+      deliveryType: type,
+      deliveryCharge: type === 'rider' ? DELIVERY.localFee : 0,
+      deliveryBranch: branchName,
+      deliveryDistanceKm: distance,
+      customerLat: hasCoords ? lat : null,
+      customerLng: hasCoords ? lng : null,
+    },
+  };
+}
 
 // @desc    Get all orders
 // @route   GET /api/orders
@@ -89,8 +153,26 @@ const createOrder = async (req, res) => {
       items,
       subtotal,
       discount,
-      total,
     } = req.body;
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ success: false, message: 'Your cart is empty.' });
+    }
+
+    const checked = await resolveDelivery(req.body, items);
+    if (checked.error) {
+      return res.status(400).json({ success: false, message: checked.error });
+    }
+    const { delivery } = checked;
+
+    // Total is worked out here, so the delivery charge can't be skipped
+    const total = round2(
+      Math.max(0, Number(subtotal) || 0) - (Number(discount) || 0) + delivery.deliveryCharge
+    );
+    const address =
+      delivery.deliveryType === 'pickup'
+        ? customerAddress || `Pickup at ${delivery.deliveryBranch}`
+        : customerAddress;
 
     const orderId = generateOrderId();
     const now = new Date();
@@ -103,7 +185,7 @@ const createOrder = async (req, res) => {
         phone: customerPhone,
         name: customerName,
         email: customerEmail || '',
-        address: customerAddress,
+        address,
         orderCount: 0,
         totalSpent: 0,
       });
@@ -111,7 +193,7 @@ const createOrder = async (req, res) => {
       await customer.update({
         name: customerName || customer.name,
         email: customerEmail || customer.email,
-        address: customerAddress || customer.address,
+        address: delivery.deliveryType === 'pickup' ? customer.address : address || customer.address,
       });
     }
 
@@ -121,11 +203,12 @@ const createOrder = async (req, res) => {
       customerName,
       customerPhone,
       customerEmail: customerEmail || '',
-      customerAddress,
+      customerAddress: address,
       postalCode: postalCode || '',
       subtotal,
       discount: discount || 0,
       total,
+      ...delivery,
       status: 'pending',
       paymentStatus: 'awaiting_confirmation',
       date,

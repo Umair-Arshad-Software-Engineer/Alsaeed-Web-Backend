@@ -15,9 +15,16 @@ const { protect, adminOnly } = require('../middleware/auth');
 const orderValidation = [
   body('customerName').notEmpty().withMessage('Customer name is required'),
   body('customerPhone').notEmpty().withMessage('Customer phone is required'),
-  body('customerAddress').notEmpty().withMessage('Customer address is required'),
+  body('customerAddress')
+    .if(body('deliveryType').not().equals('pickup'))
+    .notEmpty()
+    .withMessage('Customer address is required'),
   body('items').isArray().withMessage('Items must be an array'),
   body('total').isNumeric().withMessage('Total must be a number'),
+  body('deliveryType')
+    .optional()
+    .isIn(['rider', 'tcs', 'pickup'])
+    .withMessage('Unknown delivery type'),
 ];
 
 // Public routes

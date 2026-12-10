@@ -44,6 +44,34 @@ const Order = sequelize.define('Order', {
     type: DataTypes.DECIMAL(10, 2),
     allowNull: false,
   },
+  // ── Delivery ──
+  // 'rider' (within the local radius, fixed fee), 'tcs' (courier, charged by
+  // weight and confirmed later), 'pickup' (customer collects from a branch)
+  deliveryType: {
+    type: DataTypes.STRING(20),
+    allowNull: true,
+  },
+  deliveryCharge: {
+    type: DataTypes.DECIMAL(10, 2),
+    defaultValue: 0,
+  },
+  // Branch the rider leaves from, or the pickup branch
+  deliveryBranch: {
+    type: DataTypes.STRING(100),
+    allowNull: true,
+  },
+  deliveryDistanceKm: {
+    type: DataTypes.DECIMAL(6, 2),
+    allowNull: true,
+  },
+  customerLat: {
+    type: DataTypes.DECIMAL(10, 7),
+    allowNull: true,
+  },
+  customerLng: {
+    type: DataTypes.DECIMAL(10, 7),
+    allowNull: true,
+  },
   status: {
     type: DataTypes.ENUM('pending', 'processing', 'delivered', 'cancelled'),
     defaultValue: 'pending',

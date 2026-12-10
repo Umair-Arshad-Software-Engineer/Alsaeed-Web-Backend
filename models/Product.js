@@ -52,6 +52,12 @@ const Product = sequelize.define('Product', {
     type: DataTypes.BOOLEAN,
     defaultValue: true,
   },
+  // false = pickup only (e.g. ice cream): never sent by rider or TCS
+  isDeliverable: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: true,
+  },
   hasVariants: {
     type: DataTypes.BOOLEAN,
     defaultValue: false,

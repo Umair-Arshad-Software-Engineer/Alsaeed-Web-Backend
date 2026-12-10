@@ -6,10 +6,12 @@
 //   MAIL_USER=yourgmail@gmail.com            (Gmail account that SENDS the email)
 //   MAIL_APP_PASSWORD=xxxx xxxx xxxx xxxx    (Gmail "App password", not your normal password)
 //   ORDER_NOTIFY_TO=umairmughalflh@gmail.com (optional, this is the default)
+//   For several people, separate the addresses with commas:
+//   ORDER_NOTIFY_TO=owner@gmail.com,manager@gmail.com,branch@gmail.com
 
 const nodemailer = require('nodemailer');
 
-const NOTIFY_TO = process.env.ORDER_NOTIFY_TO || 'umairmughalflh@gmail.com';
+const DEFAULT_NOTIFY_TO = 'umairmughalflh@gmail.com';
 
 let transporter = null;
 function getTransporter() {
@@ -50,6 +52,16 @@ const variantText = (it) => {
 
 const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim());
 
+// Every valid address in ORDER_NOTIFY_TO (comma or semicolon separated).
+// A typo in one address doesn't stop the others from getting the email.
+const NOTIFY_TO = (() => {
+  const list = String(process.env.ORDER_NOTIFY_TO || '')
+    .split(/[,;]/)
+    .map((s) => s.trim())
+    .filter(isEmail);
+  return list.length ? [...new Set(list)] : [DEFAULT_NOTIFY_TO];
+})();
+
 function buildEmail(order) {
   const items = Array.isArray(order.items) ? order.items : [];
   const placedAt = new Date().toLocaleString('en-PK', {
@@ -80,6 +92,24 @@ function buildEmail(order) {
     .join('');
 
   const phoneDigits = String(order.customerPhone || '').replace(/\D/g, '');
+
+  const dType = order.deliveryType || null;
+  const dLabel =
+    dType === 'rider'
+      ? `Rider delivery${order.deliveryBranch ? ` from ${order.deliveryBranch}` : ''}${
+          order.deliveryDistanceKm != null ? ` (${Number(order.deliveryDistanceKm).toFixed(1)} km)` : ''
+        }`
+      : dType === 'tcs'
+      ? 'TCS courier (2–4 days, charge by weight, confirm on WhatsApp)'
+      : dType === 'pickup'
+      ? `Pickup${order.deliveryBranch ? ` at ${order.deliveryBranch}` : ''}`
+      : null;
+  const dCharge = Number(order.deliveryCharge || 0);
+  const dValue = dType === 'tcs' ? 'TBC' : dCharge > 0 ? rs(dCharge) : 'Free';
+  const deliveryHtml = dLabel
+    ? `<tr><td style="padding:3px 0;color:#8A7466;">Delivery — ${esc(dLabel)}</td><td style="padding:3px 0;text-align:right;">${dValue}</td></tr>`
+    : '';
+  const deliveryLine = dLabel ? `Delivery (${dLabel}): ${dValue}` : null;
 
   const html = `
   <div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#2B1A10;">
@@ -129,6 +159,7 @@ function buildEmail(order) {
             ? `<tr><td style="padding:3px 0;color:#8A7466;">Discount</td><td style="padding:3px 0;text-align:right;color:#2E7D32;">-${rs(order.discount)}</td></tr>`
             : ''
         }
+        ${deliveryHtml}
         <tr><td style="padding:10px 0 0;font-size:16px;font-weight:bold;">Total</td><td style="padding:10px 0 0;text-align:right;font-size:22px;font-weight:bold;color:#B5541C;">${rs(order.total)}</td></tr>
       </table>
 
@@ -156,6 +187,7 @@ function buildEmail(order) {
     '',
     `Subtotal: ${rs(order.subtotal)}`,
     Number(order.discount) > 0 ? `Discount: -${rs(order.discount)}` : null,
+    deliveryLine,
     `TOTAL: ${rs(order.total)}`,
   ]
     .filter((l) => l !== null)

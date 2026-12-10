@@ -15,7 +15,12 @@ const { protect, adminOnly } = require('../middleware/auth');
 // Validation rules
 const productValidation = [
   body('name').notEmpty().withMessage('Product name is required'),
-  body('price').isNumeric().withMessage('Price must be a number'),
+  // Price may be left empty: the item is then shown without a price and
+  // cannot be added to the cart.
+  body('price')
+    .optional({ values: 'falsy' })
+    .isNumeric()
+    .withMessage('Price must be a number'),
   body('category').notEmpty().withMessage('Category is required'),
 ];
 
