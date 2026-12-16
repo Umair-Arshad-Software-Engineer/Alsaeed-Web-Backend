@@ -5,6 +5,7 @@ const { body } = require('express-validator');
 const {
   getProducts,
   getProduct,
+  getProductImage,
   createProduct,
   updateProduct,
   deleteProduct,
@@ -26,6 +27,7 @@ const productValidation = [
 
 // Public routes
 router.get('/', getProducts);
+router.get('/:id/image', getProductImage); // must be before '/:id'
 router.get('/:id', getProduct);
 
 // Admin only routes

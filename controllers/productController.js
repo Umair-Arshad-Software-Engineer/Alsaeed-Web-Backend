@@ -244,27 +244,36 @@ const updateProduct = async (req, res) => {
       isDeliverable,
     } = req.body;
 
-    // Handle category change
-    if (category && category !== product.category) {
-      const oldCategory = await Category.findByPk(product.categoryId);
-      if (oldCategory) {
-        await oldCategory.decrement('productCount');
-      }
-
-      let newCategory = await Category.findOne({ where: { name: category } });
+    // Handle category change.
+    // categoryId must go inside product.update() below: a value set on the
+    // instance beforehand is not saved by update(), which is why category
+    // changes used to be lost.
+    let categoryId = product.categoryId;
+    const categoryName = typeof category === 'string' ? category.trim() : '';
+    if (categoryName) {
+      let newCategory = await Category.findOne({ where: { name: categoryName } });
       if (!newCategory) {
         newCategory = await Category.create({
-          name: category,
+          name: categoryName,
           isActive: true,
         });
       }
-      await newCategory.increment('productCount');
-      product.categoryId = newCategory.id;
+      if (newCategory.id !== product.categoryId) {
+        const oldCategory = product.categoryId
+          ? await Category.findByPk(product.categoryId)
+          : null;
+        if (oldCategory && oldCategory.productCount > 0) {
+          await oldCategory.decrement('productCount');
+        }
+        await newCategory.increment('productCount');
+        categoryId = newCategory.id;
+      }
     }
 
     // Update product — note: `variants` is only replaced when provided,
     // so partial updates (e.g. toggling isActive) preserve flavours.
     await product.update({
+      categoryId,
       name: name !== undefined ? name : product.name,
       description:
         description !== undefined ? description : product.description,
@@ -387,9 +396,38 @@ const toggleProductStatus = async (req, res) => {
   }
 };
 
+// @desc    Product photo on its own (used for thumbnails, e.g. in orders)
+// @route   GET /api/products/:id/image
+// @access  Public
+const getProductImage = async (req, res) => {
+  try {
+    const product = await Product.findByPk(req.params.id, {
+      attributes: ['imageUrl', 'imageBase64'],
+    });
+    if (!product) return res.status(404).end();
+
+    const b64 = product.imageBase64 || '';
+    if (b64) {
+      const m = b64.match(/^data:(image\/[\w+.-]+);base64,/);
+      res.set({
+        'Content-Type': m ? m[1] : 'image/jpeg',
+        'Cache-Control': 'public, max-age=3600',
+        'Cross-Origin-Resource-Policy': 'cross-origin',
+      });
+      return res.send(Buffer.from(b64.replace(/^data:[^;]+;base64,/, ''), 'base64'));
+    }
+    if (product.imageUrl) return res.redirect(302, product.imageUrl);
+    return res.status(404).end();
+  } catch (error) {
+    console.error('Get product image error:', error);
+    res.status(500).end();
+  }
+};
+
 module.exports = {
   getProducts,
   getProduct,
+  getProductImage,
   createProduct,
   updateProduct,
   deleteProduct,
