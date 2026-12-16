@@ -20,6 +20,7 @@ const customerRoutes = require('./routes/customerRoutes');
 const contactRoutes = require('./routes/contactRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
 const branchRoutes = require('./routes/branchRoutes');
+const userRoutes = require('./routes/userRoutes');
 
 // Initialize express
 const app = express();
@@ -90,6 +91,7 @@ app.use('/api/customers', customerRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/branches', branchRoutes);
+app.use('/api/users', userRoutes);
 
 // Health check route
 app.get('/api/health', (req, res) => {

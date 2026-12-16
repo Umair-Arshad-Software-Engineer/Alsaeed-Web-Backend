@@ -26,6 +26,14 @@ const protect = async (req, res, next) => {
       });
     }
 
+    // A deactivated staff account is signed out straight away
+    if (user.isActive === false) {
+      return res.status(401).json({
+        success: false,
+        message: 'This account has been deactivated',
+      });
+    }
+
     req.user = user;
     next();
   } catch (error) {
@@ -47,4 +55,19 @@ const adminOnly = (req, res, next) => {
   }
 };
 
-module.exports = { protect, adminOnly };
+// Roles that can sign in to the admin panel
+const STAFF_ROLES = ['admin', 'order_manager'];
+
+// Allow only the listed roles, e.g. allowRoles('admin', 'order_manager')
+const allowRoles = (...roles) => (req, res, next) => {
+  if (req.user && roles.includes(req.user.role)) {
+    next();
+  } else {
+    res.status(403).json({
+      success: false,
+      message: 'Access denied. You do not have permission for this.',
+    });
+  }
+};
+
+module.exports = { protect, adminOnly, allowRoles, STAFF_ROLES };

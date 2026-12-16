@@ -21,7 +21,9 @@ const User = sequelize.define('User', {
     allowNull: false,
   },
   role: {
-    type: DataTypes.ENUM('admin', 'customer'),
+    // admin         – full admin panel
+    // order_manager – staff who only handle orders
+    type: DataTypes.ENUM('admin', 'order_manager', 'customer'),
     defaultValue: 'customer',
   },
   isActive: {

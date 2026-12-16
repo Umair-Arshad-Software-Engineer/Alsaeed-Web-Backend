@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { User } = require('../models');
 const { validationResult } = require('express-validator');
+const { STAFF_ROLES } = require('../middleware/auth');
 
 // Generate JWT Token
 const generateToken = (id) => {
@@ -87,8 +88,8 @@ const adminLogin = async (req, res) => {
       });
     }
 
-    // Check if user is admin
-    if (user.role !== 'admin') {
+    // Admins and order managers can sign in to the admin panel
+    if (!STAFF_ROLES.includes(user.role)) {
       return res.status(403).json({
         success: false,
         message: 'Access denied. Admin privileges required.',
@@ -101,6 +102,13 @@ const adminLogin = async (req, res) => {
       return res.status(401).json({
         success: false,
         message: 'Invalid email or password',
+      });
+    }
+
+    if (user.isActive === false) {
+      return res.status(403).json({
+        success: false,
+        message: 'This account has been deactivated. Please contact the admin.',
       });
     }
 

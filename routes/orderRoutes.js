@@ -9,7 +9,10 @@ const {
   updatePaymentStatus,
   getOrderStats,
 } = require('../controllers/orderController');
-const { protect, adminOnly } = require('../middleware/auth');
+const { protect, allowRoles } = require('../middleware/auth');
+
+// Admins and order managers can see and update orders
+const orderStaff = allowRoles('admin', 'order_manager');
 
 // Validation rules
 const orderValidation = [
@@ -30,11 +33,11 @@ const orderValidation = [
 // Public routes
 router.post('/', orderValidation, createOrder);
 
-// Admin only routes
-router.get('/', protect, adminOnly, getOrders);
-router.get('/stats', protect, adminOnly, getOrderStats);
-router.get('/:id', protect, adminOnly, getOrder);
-router.patch('/:id/status', protect, adminOnly, updateOrderStatus);
-router.patch('/:id/payment', protect, adminOnly, updatePaymentStatus);
+// Staff routes
+router.get('/', protect, orderStaff, getOrders);
+router.get('/stats', protect, orderStaff, getOrderStats);
+router.get('/:id', protect, orderStaff, getOrder);
+router.patch('/:id/status', protect, orderStaff, updateOrderStatus);
+router.patch('/:id/payment', protect, orderStaff, updatePaymentStatus);
 
 module.exports = router;
