@@ -341,7 +341,29 @@ const getOrderStats = async (req, res) => {
   }
 };
 
+// @desc    Tiny check for new orders (the admin panel asks every few seconds)
+// @route   GET /api/orders/summary
+// @access  Private (admin, order manager)
+const getOrderSummary = async (req, res) => {
+  try {
+    const [latest, pendingOrders, totalOrders] = await Promise.all([
+      Order.findOne({
+        attributes: ['id', 'orderId', 'customerName', 'total', 'createdAt'],
+        order: [['createdAt', 'DESC']],
+      }),
+      Order.count({ where: { status: 'pending' } }),
+      Order.count(),
+    ]);
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, totalOrders, pendingOrders, latest });
+  } catch (error) {
+    console.error('Get order summary error:', error);
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+};
+
 module.exports = {
+  getOrderSummary,
   getOrders,
   getOrder,
   createOrder,

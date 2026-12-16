@@ -39,7 +39,10 @@ const limiter = rateLimit({
   message: 'Too many requests from this IP, please try again later.',
   skip: (req) =>
     req.method === 'OPTIONS' ||
-    /^\/categories\/[^/]+\/image\/?$/.test(req.path),
+    /^\/categories\/[^/]+\/image\/?$/.test(req.path) ||
+    // product photos and the admin panel's new-order check
+    /^\/products\/[^/]+\/image\/?$/.test(req.path) ||
+    /^\/orders\/summary\/?$/.test(req.path),
 });
 
 app.use(

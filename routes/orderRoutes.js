@@ -8,6 +8,7 @@ const {
   updateOrderStatus, 
   updatePaymentStatus,
   getOrderStats,
+  getOrderSummary,
 } = require('../controllers/orderController');
 const { protect, allowRoles } = require('../middleware/auth');
 
@@ -36,6 +37,7 @@ router.post('/', orderValidation, createOrder);
 // Staff routes
 router.get('/', protect, orderStaff, getOrders);
 router.get('/stats', protect, orderStaff, getOrderStats);
+router.get('/summary', protect, orderStaff, getOrderSummary); // must be before '/:id'
 router.get('/:id', protect, orderStaff, getOrder);
 router.patch('/:id/status', protect, orderStaff, updateOrderStatus);
 router.patch('/:id/payment', protect, orderStaff, updatePaymentStatus);
