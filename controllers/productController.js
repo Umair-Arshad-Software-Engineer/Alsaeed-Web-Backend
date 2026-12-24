@@ -156,6 +156,7 @@ const createProduct = async (req, res) => {
       imageFileName,
       imageBase64,
       isDeliverable,
+      displayVariant,
     } = req.body;
 
     // Find or create category
@@ -182,6 +183,7 @@ const createProduct = async (req, res) => {
       categoryId: categoryRecord.id,
       isActive: true,
       isDeliverable: isDeliverable === undefined ? true : isDeliverable === true || isDeliverable === 'true',
+      displayVariant: displayVariant ? String(displayVariant).slice(0, 200) : null,
     });
 
     await categoryRecord.increment('productCount');
@@ -242,6 +244,7 @@ const updateProduct = async (req, res) => {
       imageFileName,
       imageBase64,
       isDeliverable,
+      displayVariant,
     } = req.body;
 
     // Handle category change.
@@ -308,6 +311,12 @@ const updateProduct = async (req, res) => {
         isDeliverable !== undefined
           ? isDeliverable === true || isDeliverable === 'true'
           : product.isDeliverable,
+      displayVariant:
+        displayVariant !== undefined
+          ? displayVariant
+            ? String(displayVariant).slice(0, 200)
+            : null
+          : product.displayVariant,
     });
 
     const updatedProduct = await Product.findByPk(product.id, {

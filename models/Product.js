@@ -58,6 +58,13 @@ const Product = sequelize.define('Product', {
     allowNull: false,
     defaultValue: true,
   },
+  // Which size/flavour price the menu card shows, as "size||flavour".
+  // Empty = the lowest price ("from Rs …").
+  displayVariant: {
+    type: DataTypes.STRING(200),
+    allowNull: true,
+    defaultValue: null,
+  },
   hasVariants: {
     type: DataTypes.BOOLEAN,
     defaultValue: false,
