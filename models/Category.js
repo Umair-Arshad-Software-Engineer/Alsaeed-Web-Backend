@@ -10,7 +10,9 @@ const Category = sequelize.define('Category', {
   name: {
     type: DataTypes.STRING(100),
     allowNull: false,
-    unique: true,
+    // Uniqueness is set as a named index below. A column-level `unique: true`
+    // makes sync({ alter: true }) add another copy of the index on every
+    // restart, until MySQL refuses with "Too many keys".
   },
   description: {
     type: DataTypes.TEXT,
@@ -39,6 +41,7 @@ const Category = sequelize.define('Category', {
   },
 }, {
   tableName: 'categories',
+  indexes: [{ unique: true, fields: ['name'], name: 'categories_name_unique' }],
 });
 
 module.exports = Category;

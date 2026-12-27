@@ -1,4 +1,5 @@
 const sharp = require('sharp');
+const { Op } = require('sequelize');
 const { Category, Product, sequelize } = require('../models');
 const { validationResult } = require('express-validator');
 
@@ -12,6 +13,26 @@ const clearLiteCache = () => {
 // Real DB column name for imageBase64 (handles underscored / custom `field` mapping).
 // Raw col()/literal() bypass Sequelize's attribute -> column mapping, so we resolve it here.
 const IMAGE_COL = Category.rawAttributes.imageBase64?.field || 'imageBase64';
+
+// "true"/"false" strings (from forms) → real booleans
+const toBool = (v) => (v === undefined ? undefined : v === true || v === 'true' || v === 1 || v === '1');
+
+// Another category already using this name (any letter case)?
+const nameTaken = (name, exceptId = null) =>
+  Category.findOne({
+    where: {
+      [Op.and]: [
+        sequelize.where(sequelize.fn('LOWER', sequelize.col('name')), String(name).toLowerCase()),
+        ...(exceptId ? [{ id: { [Op.ne]: exceptId } }] : []),
+      ],
+    },
+  });
+
+const duplicateNameResponse = (res, name) =>
+  res.status(400).json({
+    success: false,
+    message: `A category called "${name}" already exists. Please choose another name.`,
+  });
 
 const logErr = (label, error) =>
   console.error(
@@ -50,7 +71,7 @@ const getCategories = async (req, res) => {
     if (lite === '1') {
       const cacheable = isActive === 'true';
       if (cacheable && liteCache.body && Date.now() - liteCache.at < LITE_TTL) {
-        res.set('Cache-Control', 'public, max-age=60');
+        res.set('Cache-Control', 'no-cache');
         return res.json(liteCache.body);
       }
 
@@ -79,7 +100,10 @@ const getCategories = async (req, res) => {
         })),
       };
       if (cacheable) liteCache = { at: Date.now(), body };
-      res.set('Cache-Control', 'public, max-age=60');
+      // Browsers re-check every time, so a renamed category or new photo
+      // shows straight away (the server still answers from its 60 s cache,
+      // which is cleared on every change).
+      res.set('Cache-Control', 'no-cache');
       return res.json(body);
     }
 
@@ -198,13 +222,12 @@ const createCategory = async (req, res) => {
       return res.status(400).json({ success: false, errors: errors.array() });
     }
 
-    const { name, description, isActive } = req.body;
+    const name = String(req.body.name || '').trim();
+    const { description } = req.body;
+    const isActive = toBool(req.body.isActive);
     let { imageBase64, imageFileName, imageMime } = extractImage(req);
 
-    const existing = await Category.findOne({ where: { name } });
-    if (existing) {
-      return res.status(400).json({ success: false, message: 'Category already exists' });
-    }
+    if (await nameTaken(name)) return duplicateNameResponse(res, name);
 
     if (imageBase64) {
       const opt = await optimizeImage(imageBase64);
@@ -224,8 +247,11 @@ const createCategory = async (req, res) => {
     clearLiteCache();
     res.status(201).json({ success: true, category });
   } catch (error) {
+    if (error.name === 'SequelizeUniqueConstraintError') {
+      return duplicateNameResponse(res, req.body.name);
+    }
     logErr('Create category error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    res.status(500).json({ success: false, message: 'Could not save the category. Please try again.' });
   }
 };
 
@@ -244,7 +270,13 @@ const updateCategory = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Category not found' });
     }
 
-    const { name, description, isActive } = req.body;
+    const name = String(req.body.name || '').trim() || category.name;
+    const { description } = req.body;
+    const isActive = toBool(req.body.isActive);
+
+    if (name.toLowerCase() !== String(category.name).toLowerCase() || name !== category.name) {
+      if (await nameTaken(name, category.id)) return duplicateNameResponse(res, name);
+    }
 
     let { imageBase64, imageFileName, imageMime } = extractImage(
       req,
@@ -260,7 +292,7 @@ const updateCategory = async (req, res) => {
     }
 
     await category.update({
-      name: name || category.name,
+      name,
       description: description !== undefined ? description : category.description,
       imageBase64,
       imageFileName,
@@ -271,8 +303,11 @@ const updateCategory = async (req, res) => {
     clearLiteCache();
     res.json({ success: true, category });
   } catch (error) {
+    if (error.name === 'SequelizeUniqueConstraintError') {
+      return duplicateNameResponse(res, req.body.name);
+    }
     logErr('Update category error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    res.status(500).json({ success: false, message: 'Could not save the category. Please try again.' });
   }
 };
 
